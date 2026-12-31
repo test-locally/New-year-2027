@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Happy New Year 2027</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #060913;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: #fff;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    #title {
+      position: fixed;
+      top: 10%;
+      left: 50%;
+      transform: translateX(-50%);
+      text-align: center;
+      pointer-events: none;
+      transition: opacity 0.8s ease, transform 0.8s ease;
+      width: 92%;
+      z-index: 5;
+    }
+    #title .sub {
+      font-size: clamp(1rem, 3.8vw, 1.5rem);
+      font-weight: 600;
+      letter-spacing: 0.5px;
+      text-shadow: 0 2px 16px rgba(0, 0, 0, 0.8);
+    }
+    #title .main {
+      font-size: clamp(1.25rem, 4.8vw, 2rem);
+      font-weight: 800;
+      margin-top: 4px;
+      text-shadow: 0 2px 20px rgba(255, 190, 70, 0.55);
+    }
+    #title .gold { color: #ffbe46; }
+    #typewriter-box {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      text-align: center;
+      width: 90%;
+      pointer-events: none;
+      z-index: 4;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      transition: opacity 0.6s ease, transform 0.9s ease;
+    }
+    .tw-line {
+      font-size: clamp(1.35rem, 5.2vw, 2.3rem);
+      font-weight: 600;
+      color: #fff6dc;
+      text-shadow: 0 0 18px rgba(255, 200, 90, 0.85), 0 0 36px rgba(255, 160, 40, 0.4);
+      min-height: 1.4em;
+    }
+    .cursor {
+      display: inline-block;
+      width: 3px;
+      height: 1.1em;
+      background: #ffbe46;
+      margin-left: 4px;
+      vertical-align: middle;
+      box-shadow: 0 0 10px #ffbe46;
+      animation: blink 0.65s infinite;
+    }
+    @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+    #replay-btn {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 10px 22px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 200, 90, 0.6);
+      background: rgba(10, 14, 28, 0.65);
+      backdrop-filter: blur(8px);
+      color: #ffdf9a;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.6s ease, background 0.2s ease;
+      z-index: 10;
+    }
+    #replay-btn.visible {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    #replay-btn:hover { background: rgba(255, 190, 70, 0.22); }
+  </style>
+</head>
+<body>
+  <canvas id="scene"></canvas>
+
+  <div id="title">
+    <div class="sub">POV: I wished you</div>
+    <div class="main"><span class="gold">Happy New Year</span> 2,027 times</div>
+  </div>
+
+  <div id="typewriter-box"></div>
+  <button id="replay-btn">Replay Wish ↻</button>
+
+  <script>
+    const canvas = document.getElementById("scene");
+    const ctx = canvas.getContext("2d");
+    const titleEl = document.getElementById("title");
+    const twBox = document.getElementById("typewriter-box");
+    const replayBtn = document.getElementById("replay-btn");
+
+    const wishes = [
+      "Happy New Year",
+      "Feliz Año Nuevo",
+      "Bonne année",
+      "नया साल मुबारक",
+      "明けましておめでとう",
+      "Frohes neues Jahr",
+      "سنة جديدة سعيدة",
+      "Felice Anno Nuovo",
+      "Feliz Ano Novo",
+      "새해 복 많이 받으세요",
+      "С Новым годом",
+      "Mutlu Yıllar",
+      "Chúc mừng năm mới",
+      "Gelukkig Nieuwjaar",
+      "Szczęśliwego Nowego Roku",
+      "Selamat Tahun Baru",
+      "Gott Nytt År",
+      "Hyvää uutta vuotta",
+      "Ευτυχισμένο το Νέο Έτος",
+      "Shubh Nav Varsh"
+    ];
+
+    const featured = wishes.slice(0, 7);
+
+    let W, H, dpr, horizonY, buildings = [], stars = [];
+    let phase = "intro"; // intro -> cloud -> orb -> burst -> finale
+    let phaseStart = 0;
+    let wishParticles = [];
+    let fireworks = [];
+    let yearTargets = [];
+    let yearParticles = [];
+
+    function resize() {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      W = window.innerWidth;
+      H = window.innerHeight;
+      canvas.width = W * dpr;
+      canvas.height = H * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      horizonY = H * 0.80;
+      buildStars();
+      buildCity();
+      buildYearTargets();
+    }
+
+    function buildStars() {
+      stars = Array.from({ length: 140 }, () => ({
+        x: Math.random() * W,
+        y: Math.random() * horizonY,
+        r: Math.random() * 1.4 + 0.3,
+        a: Math.random(),
+        s: Math.random() * 0.02 + 0.005
+      }));
+    }
+
+    function buildCity() {
+      buildings = [];
+      let x = -10;
+      while (x < W + 20) {
+        const w = Math.random() * 28 + 14;
+        const h = Math.random() * (H * 0.16) + 22;
+        const cols = Math.max(2, Math.floor(w / 6));
+        const rows = Math.max(3, Math.floor(h / 7));
+        const lights = [];
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            if (Math.random() > 0.38) {
+              lights.push({
+                rx: 3 + c * 5.5,
+                ry: 4 + r * 6.5,
+                color: Math.random() > 0.25 ? "#ffd782" : (Math.random() > 0.5 ? "#fff4d6" : "#ff8c5a")
+              });
+            }
+          }
+        }
+        buildings.push({ x, w, h, lights });
+        x += w + Math.random() * 3;
+      }
+    }
+
+    function buildYearTargets() {
+      const off = document.createElement("canvas");
+      const octx = off.getContext("2d");
+      off.width = W;
+      off.height = H;
+      const fontSize = Math.min(W * 0.30, H * 0.26, 220);
+      octx.fillStyle = "#fff";
+      octx.textAlign = "center";
+      octx.textBaseline = "middle";
+      octx.font = `900 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+      octx.fillText("2027", W / 2, H * 0.42);
+
+      const data = octx.getImageData(0, 0, W, H).data;
+      yearTargets = [];
+      const step = W < 500 ? 6 : 8;
+      for (let y = 0; y < H; y += step) {
+        for (let x = 0; x < W; x += step) {
+          const alpha = data[(y * W + x) * 4 + 3];
+          if (alpha > 140) {
+            yearTargets.push({ x, y });
+          }
+        }
+      }
+    }
+
+    function drawBackground() {
+      const sky = ctx.createLinearGradient(0, 0, 0, horizonY);
+      sky.addColorStop(0, "#050712");
+      sky.addColorStop(0.6, "#0b1124");
+      sky.addColorStop(1, "#1e1a2e");
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, W, horizonY);
+
+      for (const st of stars) {
+        st.a += st.s;
+        ctx.fillStyle = `rgba(255,248,230,${0.25 + Math.abs(Math.sin(st.a)) * 0.7})`;
+        ctx.beginPath();
+        ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    function drawCity() {
+      // Water base
+      const water = ctx.createLinearGradient(0, horizonY, 0, H);
+      water.addColorStop(0, "#1d1828");
+      water.addColorStop(1, "#070912");
+      ctx.fillStyle = water;
+      ctx.fillRect(0, horizonY, W, H - horizonY);
+
+      // Skyline + reflections
+      for (const b of buildings) {
+        ctx.fillStyle = "#0a0d1a";
+        ctx.fillRect(b.x, horizonY - b.h, b.w, b.h);
+        for (const l of b.lights) {
+          ctx.fillStyle = l.color;
+          ctx.fillRect(b.x + l.rx, horizonY - b.h + l.ry, 2.6, 3.2);
+          ctx.globalAlpha = 0.22;
+          ctx.fillRect(b.x + l.rx, horizonY + (b.h - l.ry) * 0.45, 2.6, 3.6);
+          ctx.globalAlpha = 1;
+        }
+      }
+    }
+
+    function spawnFirework(x, y, palette) {
+      const count = 48;
+      for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.15;
+        const speed = Math.random() * 4.2 + 1.5;
+        fireworks.push({
+          x, y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          alpha: 1,
+          decay: Math.random() * 0.015 + 0.01,
+          color: palette[Math.floor(Math.random() * palette.length)],
+          size: Math.random() * 2 + 1.2
+        });
+      }
+    }
+
+    function updateFireworks() {
+      for (let i = fireworks.length - 1; i >= 0; i--) {
+        const p = fireworks[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.045;
+        p.alpha -= p.decay;
+        if (p.alpha <= 0) { fireworks.splice(i, 1); continue; }
+        ctx.globalAlpha = p.alpha;
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    async function runTypewriter() {
+      twBox.innerHTML = "";
+      twBox.style.opacity = "1";
+      twBox.style.transform = "translate(-50%, -50%) scale(1)";
+
+      const activeLines = [];
+      for (let i = 0; i < featured.length; i++) {
+        const text = featured[i];
+        const line = document.createElement("div");
+        line.className = "tw-line";
+        twBox.appendChild(line);
+        activeLines.push(line);
+        if (activeLines.length > 4) {
+          activeLines.shift().remove();
+        }
+
+        for (let c = 0; c <= text.length; c++) {
+          line.innerHTML = text.slice(0, c) + '<span class="cursor"></span>';
+          await new Promise(r => setTimeout(r, 34));
+        }
+        line.textContent = text;
+        await new Promise(r => setTimeout(r, 170));
+      }
+
+      twBox.style.transform = "translate(-50%, -50%) scale(0.75)";
+      twBox.style.opacity = "0";
+      startCloud();
+    }
+
+    function startCloud() {
+      phase = "cloud";
+      phaseStart = performance.now();
+      wishParticles = Array.from({ length: 85 }, () => {
+        const angle = Math.random() * Math.PI * 2;
+        const radius = Math.random() * Math.min(W, H) * 0.42;
+        return {
+          text: wishes[Math.floor(Math.random() * wishes.length)],
+          x: W / 2 + Math.cos(angle) * radius * 1.15,
+          y: H * 0.40 + Math.sin(angle) * radius * 0.75,
+          vx: 0, vy: 0,
+          tx: W / 2 + Math.cos(angle) * (Math.min(W, H) * 0.13),
+          ty: H * 0.36 + Math.sin(angle) * (Math.min(W, H) * 0.13),
+          size: Math.random() * 6 + 9,
+          color: Math.random() > 0.25 ? "#ffd782" : "#ff8b6b",
+          alpha: 0.9
+        };
+      });
+    }
+
+    function startBurst() {
+      phase = "burst";
+      phaseStart = performance.now();
+      spawnFirework(W / 2, H * 0.36, ["#ffd782", "#fff3c4", "#ff7043"]);
+      for (const p of wishParticles) {
+        const angle = Math.atan2(p.y - H * 0.36, p.x - W / 2) + (Math.random() - 0.5) * 0.3;
+        const speed = Math.random() * 5.2 + 2.2;
+        p.vx = Math.cos(angle) * speed;
+        p.vy = Math.sin(angle) * speed;
+      }
+    }
+
+    function startFinale() {
+      phase = "finale";
+      phaseStart = performance.now();
+      titleEl.innerHTML = '<div class="main" style="font-size:clamp(1.8rem,6.5vw,3rem);color:#fff;text-shadow:0 0 24px rgba(255,200,90,0.6);">Happy New Year</div>';
+      yearParticles = yearTargets.map(t => ({
+        x: W / 2 + (Math.random() - 0.5) * W * 0.8,
+        y: H * 0.36 + (Math.random() - 0.5) * H * 0.5,
+        tx: t.x,
+        ty: t.y,
+        size: Math.random() * 1.8 + 1.5,
+        twinkle: Math.random() * Math.PI * 2,
+        color: Math.random() > 0.2 ? "#ffd479" : "#fff5d6"
+      }));
+      replayBtn.classList.add("visible");
+    }
+
+    function animate(now) {
+      drawBackground();
+
+      if (phase === "cloud") {
+        const t = (now - phaseStart) / 1000;
+        for (const p of wishParticles) {
+          p.x += (p.tx - p.x) * 0.04;
+          p.y += (p.ty - p.y) * 0.04;
+          ctx.fillStyle = p.color;
+          ctx.font = `600 ${p.size}px sans-serif`;
+          ctx.textAlign = "center";
+          ctx.globalAlpha = 0.85;
+          ctx.fillText(p.text, p.x, p.y);
+        }
+        ctx.globalAlpha = 1;
+        if (t > 2.1) startBurst();
+      } else if (phase === "burst") {
+        const t = (now - phaseStart) / 1000;
+        if (Math.random() < 0.08) {
+          spawnFirework(
+            W * (0.18 + Math.random() * 0.64),
+            H * (0.18 + Math.random() * 0.34),
+            ["#ffd782", "#fff3c4", "#ff6b4a", "#ffb74d"]
+          );
+        }
+        for (const p of wishParticles) {
+          p.x += p.vx;
+          p.y += p.vy;
+          p.vy += 0.03;
+          p.alpha = Math.max(0, p.alpha - 0.008);
+          ctx.fillStyle = p.color;
+          ctx.font = `600 ${p.size}px sans-serif`;
+          ctx.textAlign = "center";
+          ctx.globalAlpha = p.alpha;
+          ctx.fillText(p.text, p.x, p.y);
+        }
+        ctx.globalAlpha = 1;
+        if (t > 3.2) startFinale();
+      } else if (phase === "finale") {
+        if (Math.random() < 0.045) {
+          spawnFirework(
+            W * (0.12 + Math.random() * 0.76),
+            H * (0.15 + Math.random() * 0.42),
+            ["#ffd782", "#fff3c4", "#ff7043", "#ffe082"]
+          );
+        }
+        for (const p of yearParticles) {
+          p.x += (p.tx - p.x) * 0.08;
+          p.y += (p.ty - p.y) * 0.08;
+          p.twinkle += 0.1;
+          ctx.globalAlpha = 0.65 + Math.sin(p.twinkle) * 0.35;
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      updateFireworks();
+      drawCity();
+      requestAnimationFrame(animate);
+    }
+
+    function restart() {
+      phase = "intro";
+      wishParticles = [];
+      yearParticles = [];
+      fireworks = [];
+      replayBtn.classList.remove("visible");
+      titleEl.innerHTML = '<div class="sub">POV: I wished you</div><div class="main"><span class="gold">Happy New Year</span> 2,027 times</div>';
+      runTypewriter();
+    }
+
+    replayBtn.addEventListener("click", restart);
+    window.addEventListener("resize", resize);
+    resize();
+    requestAnimationFrame(animate);
+    runTypewriter();
+  </script>
+</body>
+</html>
